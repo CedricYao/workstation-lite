@@ -133,8 +133,12 @@ exec s6-setuidgid abc /opt/vllm-venv/bin/python -m vllm.entrypoints.openai.api_s
     chmod +x /etc/services.d/vllm/run
 
 # 15. Finalize User Setup
-RUN usermod -d /home/workspace -m abc && \
-    usermod --shell /bin/zsh abc && \
+RUN if ! id -u abc >/dev/null 2>&1; then \
+        useradd -m -d /home/workspace -s /bin/zsh abc; \
+    else \
+        usermod -d /home/workspace -m abc && \
+        usermod --shell /bin/zsh abc; \
+    fi && \
     usermod --shell /bin/zsh root && \
     chown -R abc:abc /opt/nvm /opt/oh-my-zsh /opt/oh-my-zsh-custom
 

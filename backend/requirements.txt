@@ -8,4 +8,5 @@ pydantic-settings==2.1.0
 httpx==0.26.0
 google-cloud-compute==1.15.0
 google-cloud-service-usage==1.15.0
+google-cloud-resource-manager==1.12.3
 pytest==8.0.0

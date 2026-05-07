@@ -213,14 +213,23 @@ class K8sManager:
         # Robust provisioning step:
         # 1. Ensure home directory ownership (essential for GKE PVCs)
         # 2. Prepare .ssh directory with 700 permissions
-        # 3. Copy id_rsa from Secret mount with 600 permissions and correct ownership
+        # 3. Copy id_rsa from Secret mount if it exists
         # 4. CRITICAL: Ensure trailing newline exists (OpenSSH is picky)
-        init_command = f"chown {uid}:{gid} /home/workspace"
-        init_command += f" && mkdir -p /home/workspace/.ssh && chmod 700 /home/workspace/.ssh"
-        init_command += f" && if [ -f /tmp/ssh-secret/id_rsa ]; then cp /tmp/ssh-secret/id_rsa /home/workspace/.ssh/id_rsa; fi"
-        init_command += f" && if [ -f /home/workspace/.ssh/id_rsa ]; then [ -n \"$(tail -c1 /home/workspace/.ssh/id_rsa)\" ] && echo >> /home/workspace/.ssh/id_rsa; fi"
-        init_command += f" && if [ -f /home/workspace/.ssh/id_rsa ]; then chmod 600 /home/workspace/.ssh/id_rsa && chown {uid}:{gid} /home/workspace/.ssh/id_rsa; fi"
-        init_command += f" && chown -R {uid}:{gid} /home/workspace/.ssh"
+        # 5. Fix ownership and permissions
+        init_command = (
+            f"chown {uid}:{gid} /home/workspace; "
+            f"mkdir -p /home/workspace/.ssh; "
+            f"chmod 700 /home/workspace/.ssh; "
+            f"if [ -f /tmp/ssh-secret/id_rsa ]; then cp /tmp/ssh-secret/id_rsa /home/workspace/.ssh/id_rsa; fi; "
+            f"if [ -f /home/workspace/.ssh/id_rsa ]; then "
+            f"[ -n \"$(tail -c1 /home/workspace/.ssh/id_rsa)\" ] && echo >> /home/workspace/.ssh/id_rsa; "
+            f"chmod 600 /home/workspace/.ssh/id_rsa; "
+            f"chown {uid}:{gid} /home/workspace/.ssh/id_rsa; "
+            f"fi; "
+            f"chown -R {uid}:{gid} /home/workspace/.ssh; "
+            f"true"
+        )
+
 
         env_list = [
             client.V1EnvVar(name="PUID", value=uid),
@@ -669,10 +678,17 @@ class K8sManager:
         self._refresh_config()
         if not self.core_api: return
         import base64
+        import re
 
-        # Ensure SSH key ends with a newline. 
-        # OpenSSH is extremely picky and often requires a newline after the END delimiter.
+        # Validation Logic
         if ssh_key:
+            # Basic check for OpenSSH private key format
+            if not re.search(r"-----BEGIN [A-Z ]+ PRIVATE KEY-----", ssh_key) or \
+               not re.search(r"-----END [A-Z ]+ PRIVATE KEY-----", ssh_key):
+                raise ValueError("Invalid SSH private key format. Must include BEGIN and END headers.")
+
+            # Ensure SSH key ends with a newline. 
+            # OpenSSH is extremely picky and often requires a newline after the END delimiter.
             ssh_key = ssh_key.strip() + "\n"
 
         secret = client.V1Secret(

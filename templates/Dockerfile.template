@@ -87,8 +87,12 @@ RUN mkdir -p /run/sshd /etc/ssh && \
     echo "AllowUsers abc" >> /etc/ssh/sshd_config
 
 # 10. Finalize User Setup
-RUN usermod -d /home/workspace -m abc && \
-    usermod --shell /bin/zsh abc && \
+RUN if ! id -u abc >/dev/null 2>&1; then \
+        useradd -m -d /home/workspace -s /bin/zsh abc; \
+    else \
+        usermod -d /home/workspace -m abc && \
+        usermod --shell /bin/zsh abc; \
+    fi && \
     usermod --shell /bin/zsh root && \
     chown -R abc:abc /opt/nvm /opt/oh-my-zsh /opt/oh-my-zsh-custom && \
     chmod -R g-w,o-w /usr/share/zsh /usr/local/share/zsh 2>/dev/null || true
